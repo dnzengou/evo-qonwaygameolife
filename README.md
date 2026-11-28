@@ -1,87 +1,53 @@
-# Qiskit Camp - Hackaton Madrid 2019 - Quantum Game of Life
+# Qonway — Quantum Game of Life
 
-This repo contains our project: slides & code, for the [Qiskit Hackathon Madrid 2019](https://madrid.qiskit.camp/).
+A browser-native Conway's Game of Life with a quantum-inspired probability-field mode. Zero install, open the HTML file.
 
-## What did we do?
+Originally built at [Qiskit Camp Madrid 2019](https://madrid.qiskit.camp/); the Python/pygame prototype is preserved in `gol_1d/` and `gol_2d/` for reference.
 
-To apply quantum computing to [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life):
-* First to try to speed up the generation of new cells
-* And then we updated the rules to incorporate quantum physics 
-
-For more details, please have a look to [our presentation](https://raw.githubusercontent.com/qonwaygameoflife/qonwaygameoflife/master/presentation/n_dimensional_quantum_game_of_life.pdf).
-
-## Show me the code
-
-### Environment
-
-In order to run this code, you have to clone this repo & prepare a python virtual environment:
+## Run the web app
 
 ```
-> git clone https://github.com/qonwaygameoflife/qonwaygameoflife.git
-> cd qonwaygameoflife/
-> python3 -m virtualenv QiskitEnv
-> source QiskitEnv/bin/activate
-(QiskitEnv) > pip install -r requirements.txt
+open web/index.html
 ```
 
-### Qonway's Game of Life
+Or serve the `web/` directory with any static server (e.g. `python3 -m http.server --directory web 8000`) and visit `http://localhost:8000`.
 
-![Qonway's Game of Life](https://raw.githubusercontent.com/qonwaygameoflife/qonwaygameoflife/master/images/life.jpeg)
+### Features
 
-These are three renditions of the quantum game of life - top left is the classical game of life, top right is the semi quantum version
-and the bottom is a fully quantum kernel rendition. The fully quantum kernel uses a quantum cloning machine to bring cells to life as an average of the neighbouring cells.
+- Classical Conway rules (B3/S23) on a toroidal grid.
+- Quantum-inspired mode: cells hold a probability in [0,1], updated by a smooth bump around Conway thresholds with configurable noise. Alpha encodes uncertainty.
+- Draw and erase with pointer. Shift-drag erases.
+- Named pattern library: glider, blinker, pulsar, R-pentomino, LWSS, Gosper gun, diehard, acorn.
+- RLE import and export; shareable seed URL via `#seed=<RLE>`.
+- Light and dark themes; follows OS, overridable.
+- Onboarding companion that walks through the UI in four steps.
+- Keyboard: `Space` play/pause, `N` step, `C` clear, `R` randomize, `Q` quantum, `?` help.
 
-Continous boundary conditions! And you can draw live cells! (draw on the top left classical game and the new cells will be replicated to the other 2).
+### AI-agent-ready
 
-#### Usage
+- `web/llms.txt` — machine-readable summary and URL shape agents can use to deep-link seeds.
+- `web/ai.txt` — crawl and use policy.
+- Schema.org JSON-LD (WebApplication, SoftwareSourceCode, FAQPage) inlined in the page.
+- OpenGraph and Twitter card metadata.
+- Verifiable source linked from every surface.
 
-```
-(QiskitEnv) > python gol_2d/life.py -h
-pygame 1.9.6
-Hello from the pygame community. https://www.pygame.org/contribute.html
-usage: life.py [-h] [--sp_up SP_UP] [--sp_down SP_DOWN] [--json JSON]
+## Original Python prototype
 
-Quantum Game of Life
+The 2019 code uses `pygame` and `qiskit==0.10.2`, which no longer install on modern Python. It is kept for historical reference. See the original presentation in `presentation/n_dimensional_quantum_game_of_life.pdf`.
 
-optional arguments:
-  -h, --help         show this help message and exit
-  --sp_up SP_UP      Superposition UP limit (default: 0.51)
-  --sp_down SP_DOWN  Superposition DOWN limit (default: 0.48)
-  --json JSON        Path to JSON file with pre-configured seed
-```
+### 1D quantum variant
 
-All parameters are optional, if none is informed the entire board is randomly initialized.
+See `gol_1d/onedgameoflife.py`. Uses a 1D quantum register; produces superposition states by applying a Truth-Table oracle. The write-up of why the original circuit degraded past four qubits is in the slides.
 
-Notice that `--sp_up` and `--sp_down` are float values between 0 and 1. Also, they are ignored if `--json` is informed.
+### 2D semi-quantum variant
 
-We also provide a few JSON seeds you can try in [gol_2d/seeds](https://github.com/qonwaygameoflife/qonwaygameoflife/tree/master/gol_2d/seeds):
+See `gol_2d/life.py` and `gol_2d/qrules.py`. Based on [arXiv:1902.07835](https://arxiv.org/pdf/1902.07835.pdf); the fully quantum kernel uses a quantum cloning machine to bring cells to life as an average of the neighbouring cells.
 
-```
-(QiskitEnv) > python gol_2d/life.py --json gol_2d/seeds/waitforit.json
-```
+## Attribution
 
-#### Attribution
+- Classical loop originally adapted from [adrianchifor/conway-game-of-life](https://github.com/adrianchifor/conway-game-of-life).
+- Semi-quantum rules: [arXiv:1902.07835](https://arxiv.org/pdf/1902.07835.pdf).
 
-* Instead of implementing the game from scratch, we re-purposed the code in: https://github.com/adrianchifor/conway-game-of-life.
-* Semi quantum simulation is based on: https://arxiv.org/pdf/1902.07835.pdf. The quantum kernel is original.
+## License
 
-### 1D Quantum Game of Life
-
-![1D Quantum Game of Life](https://raw.githubusercontent.com/qonwaygameoflife/qonwaygameoflife/master/images/onedgameoflife.jpeg)
-
-In this case, instead of a 2D board to code the Game of Life, we use a 1D quantum register. By putting the qubits in different states as if they were cells: alive (|1>), dead (|0>) or neither alive nor dead (superposition), the idea was to produce all possible results by sequentially applying the same Truth Table Oracle which coded the dead/alive rules. However:
-* The resulting circuit was (as you can see above) huge
-* The output of an oracle was inputted in the next one but, it is likely, that by doing so we were also propagating an unintended phase change that eventually **corrupted** the results. With 4 or more input qubits, the outputs of the second oracle were no longer valid. 
-
-#### Usage
-
-```
-(QiskitEnv) > python gol_1d/onedgameoflife.py 
-Input:
-☒ ☒ ☒
-Output:
-□ □ □  <1.7677669529663689>
-■ ■ ■  <1.0606601717798212>
-Output:
-□ □ □  <1.0>
-```
+Apache-2.0.
