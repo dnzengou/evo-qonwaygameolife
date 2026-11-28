@@ -208,8 +208,30 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 .foot .verify { display: inline-flex; align-items: center; gap: 4px; color: var(--good); }
 .foot .verify::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--good); }
 
+/* 3D voxel view */
+.canvasWrap canvas#cv3d { display: none; background: transparent; }
+.canvasWrap.view3d canvas#cv { display: none; }
+.canvasWrap.view3d canvas#cv3d { display: block; cursor: grab; }
+.canvasWrap.view3d.dragging canvas#cv3d { cursor: grabbing; }
+.canvasWrap.view3d .ghost { display: none; }
+.view3d-hint { position: absolute; left: 8px; bottom: 8px; font-family: var(--mono); font-size: 10px; color: var(--ink-faint); background: var(--surface); padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.canvasWrap.view3d .view3d-hint { opacity: 1; }
+
+/* Applications */
+.apps { display: grid; gap: 10px; margin-top: 4px; }
+.apps-intro { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.apps-intro h2 { font-family: var(--display); font-size: 20px; margin-bottom: 6px; }
+.apps-intro p { margin: 0; color: var(--ink-soft); max-width: 72ch; }
+.apps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.app-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: grid; grid-template-rows: auto auto 1fr auto; gap: 6px; }
+.app-card .tag { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); padding: 2px 6px; border: 1px solid var(--accent); border-radius: 4px; width: fit-content; }
+.app-card h4 { font-family: var(--display); font-size: 15px; margin: 2px 0; }
+.app-card p { margin: 0; color: var(--ink-soft); font-size: 13px; }
+.app-card .where { margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--ink-faint); border-top: 1px dashed var(--line); padding-top: 6px; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
 </head>
 <body>
 
@@ -249,13 +271,16 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
         <button class="pill" id="randBtn" title="Randomize · R">Random</button>
         <span class="sep"></span>
         <button class="pill quantum" id="quantumBtn" aria-pressed="false" title="Quantum mode · Q">Quantum</button>
+        <button class="pill" id="view3dBtn" aria-pressed="false" title="3D voxel view · 3">3D</button>
         <span class="spacer" style="flex:1"></span>
         <button class="pill" id="shareBtn" title="Share seed">Share</button>
         <button class="pill" id="importBtn" title="Import RLE">Import</button>
       </header>
       <div class="canvasWrap" id="wrap">
         <canvas id="cv" aria-label="Game of Life board"></canvas>
+        <canvas id="cv3d" aria-label="3D voxel view"></canvas>
         <div class="ghost" id="ghost">Click to drop · <kbd>R</kbd> rotate · <kbd>Esc</kbd> cancel</div>
+        <div class="view3d-hint">drag to orbit · wheel zoom · press <kbd>3</kbd> to exit</div>
       </div>
       <footer>
         <span class="stat">gen <b id="genLbl">0</b></span>
@@ -289,7 +314,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
           <div class="r"><span>Play / pause</span><kbd>Space</kbd></div>
           <div class="r"><span>Step</span><kbd>N</kbd></div>
           <div class="r"><span>Clear · Random</span><kbd>C</kbd> <kbd>R</kbd></div>
-          <div class="r"><span>Quantum</span><kbd>Q</kbd></div>
+          <div class="r"><span>Quantum · 3D</span><kbd>Q</kbd> <kbd>3</kbd></div>
           <div class="r"><span>Undo</span><kbd>⌘Z</kbd></div>
           <div class="r"><span>Draw · Erase</span><kbd>Drag</kbd> <kbd>⇧Drag</kbd></div>
           <div class="r"><span>Zoom</span><kbd>Wheel</kbd> / Pinch</div>
@@ -297,6 +322,23 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       </div>
     </aside>
   </div>
+
+  <section class="apps" aria-labelledby="appsTitle">
+    <div class="apps-intro">
+      <h2 id="appsTitle">Where this ends up in the real world</h2>
+      <p>Conway's Game of Life looks like a toy, and it is — but the cellular-automaton machinery underneath is a serious modeling tool. A few places you'll find it, or close cousins of it, doing paid work.</p>
+    </div>
+    <div class="apps-grid">
+      <article class="app-card"><span class="tag">Computer science</span><h4>Universal computation</h4><p>Life is Turing-complete. People have built logic gates, counters, and even a working Life machine inside Life. It's the shortest demo that emergent rules can carry any computation at all.</p><span class="where">Used in — teaching, complexity research</span></article>
+      <article class="app-card"><span class="tag">Biology · ecology</span><h4>Population &amp; disease spread</h4><p>Cellular-automaton (CA) models drop the "cell = organism / patient / tree" metaphor straight onto a grid to study growth fronts, extinction, forest fires, and how a contagion moves through a susceptible population.</p><span class="where">Used in — epidemic modeling, conservation</span></article>
+      <article class="app-card"><span class="tag">Urban &amp; traffic</span><h4>City growth &amp; traffic flow</h4><p>SLEUTH and similar CAs simulate how a city sprawls year by year; Nagel–Schreckenberg models highway traffic with the same lattice-update trick, including phantom jams.</p><span class="where">Used in — city planning, DOT simulation</span></article>
+      <article class="app-card"><span class="tag">Materials</span><h4>Crystal &amp; snowflake growth</h4><p>Dendritic growth, grain boundaries, and recrystallization are routinely modeled with CAs — each cell is a bit of metal or a water molecule picking its state from its neighbors' state.</p><span class="where">Used in — metallurgy, climate models</span></article>
+      <article class="app-card"><span class="tag">Imaging</span><h4>Noise reduction &amp; segmentation</h4><p>Simple two-state CAs are a cheap denoiser for binary images and a surprisingly good starting point for region-growing in medical imaging; the rules act as a local majority filter.</p><span class="where">Used in — MRI, satellite imagery</span></article>
+      <article class="app-card"><span class="tag">Cryptography</span><h4>Pseudo-random generators</h4><p>Elementary CA Rule 30 is one of the generators behind the random numbers in Mathematica. CA-based ciphers and hash constructions use the same unpredictable mixing.</p><span class="where">Used in — PRNGs, stream ciphers</span></article>
+      <article class="app-card"><span class="tag">Games · PCG</span><h4>Cave &amp; terrain generation</h4><p>A 4-5 rule run three times turns random noise into believable cave systems. It's one of the most-used tricks in roguelike and sandbox procedural generation.</p><span class="where">Used in — Minecraft-era level gen</span></article>
+      <article class="app-card"><span class="tag">Quantum</span><h4>Quantum simulation tests</h4><p>Quantum Game of Life variants (what Qonway hints at) are a sandbox for how superposition, entanglement, and noise change emergent behavior — relevant to how near-term quantum hardware is benchmarked.</p><span class="where">Used in — research, Qiskit demos</span></article>
+    </div>
+  </section>
 
   <footer class="foot">
     <span>Apache-2.0</span>
@@ -801,6 +843,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       randomize(); writeHash();
     }
     else if (e.key === "q" || e.key === "Q") setQuantum(!state.quantum);
+    else if (e.key === "3") set3D(!three.on);
     else if (e.key === "?") showCompanion(0);
     else if (e.key === "Escape") {
       if (state.place) { state.place = null; wrap.classList.remove("placing"); for (const b of Object.values(patternBtns)) b.setAttribute("aria-pressed", "false"); draw(); }
@@ -813,8 +856,9 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
     { msg: "Welcome. Qonway runs Conway's Game of Life — and a quantum-inspired field — in your browser. Four quick steps.", next: "Start" },
     { msg: "Drag on the board to draw. Shift-drag erases. You can also click a pattern on the right, then click the board to drop it.", next: "Next", before: () => { clearAll(); } },
     { msg: "Press Play (or Space) to run. Speed and Cell size are in Tempo. Wheel or pinch zoom works on the board.", next: "Next", before: () => { setPlay(true); } },
-    { msg: "Turn on Quantum for a probability field — cells live on a spectrum, then collapse at the thresholds. Share copies a seed link; Undo rolls back the last big change.", next: "Try it", before: () => { setPlay(false); setQuantum(true); randomize(0.3); } },
-    { msg: "You're set. Press ? any time to see this again.", next: "Done", final: true },
+    { msg: "Turn on Quantum for a probability field — cells live on a spectrum, then collapse at the thresholds. Share copies a seed link; Undo rolls back the last big change.", next: "Next", before: () => { setPlay(false); setQuantum(true); randomize(0.3); } },
+    { msg: "Press 3 (or the 3D button) for a voxel view — drag to orbit, wheel to zoom. In quantum mode, cell height encodes probability.", next: "Try it", before: () => { setPlay(true); set3D(true); } },
+    { msg: "That's it. The section below the board lists where cellular automata like this actually earn their keep — CS, biology, cities, imaging, crypto, games, materials, quantum. Press ? to replay this.", next: "Done", final: true, before: () => { set3D(false); setPlay(false); } },
   ];
   let stepIdx = 0;
   function showCompanion(i) {
@@ -836,8 +880,108 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   $("companionClose").onclick = () => $("companion").hidden = true;
   $("helpBtn").onclick = () => showCompanion(0);
 
+  // ---------- 3D view (Three.js) ----------
+  const three = { on: false, renderer: null, scene: null, camera: null, mesh: null, max: 0, dummy: null, cv: $("cv3d"), yaw: Math.PI * 0.2, pitch: 0.9, dist: 60, target: null, drag: null };
+  function build3D() {
+    if (typeof THREE === "undefined") { toast("3D library failed to load"); return false; }
+    if (three.renderer) return true;
+    const r = new THREE.WebGLRenderer({ canvas: three.cv, antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const d1 = new THREE.DirectionalLight(0xffffff, 0.9); d1.position.set(10, 20, 10); scene.add(d1);
+    const d2 = new THREE.DirectionalLight(0xffffff, 0.3); d2.position.set(-10, 8, -6); scene.add(d2);
+    three.renderer = r; three.scene = scene; three.camera = camera;
+    three.target = new THREE.Vector3(0, 0, 0); three.dummy = new THREE.Object3D();
+    return true;
+  }
+  function ensure3DMesh() {
+    const n = state.cols * state.rows;
+    if (!three.mesh || three.max < n) {
+      if (three.mesh) three.scene.remove(three.mesh);
+      const geo = new THREE.BoxGeometry(0.9, 0.9, 0.9);
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      three.mesh = new THREE.InstancedMesh(geo, mat, Math.max(n, 1));
+      three.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      three.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(n, 1) * 3), 3);
+      three.scene.add(three.mesh);
+      three.max = Math.max(n, 1);
+    }
+  }
+  function size3D() {
+    if (!three.renderer) return;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    three.renderer.setSize(w, h, false);
+    three.camera.aspect = w / h; three.camera.updateProjectionMatrix();
+    three.dist = Math.max(state.cols, state.rows) * 1.2;
+  }
+  function paint3D() {
+    if (!three.on || !three.renderer) return;
+    ensure3DMesh();
+    const g = state.grid, c = state.cols, r = state.rows;
+    const cx = (c - 1) / 2, cz = (r - 1) / 2;
+    const cell = new THREE.Color(cssVar("--cell") || "#111");
+    const quantum = new THREE.Color(cssVar("--quantum") || "#6c4cff");
+    const bgCol = new THREE.Color(cssVar("--surface-2") || "#eee");
+    three.scene.background = bgCol;
+    let idx = 0, pop = 0;
+    for (let y = 0; y < r; y++) {
+      for (let x = 0; x < c; x++) {
+        const v = g[y*c+x];
+        if (v < 0.05) continue;
+        if (v > 0.5) pop++;
+        const height = state.quantum ? 0.3 + v * 1.7 : 1;
+        three.dummy.position.set(x - cx, height / 2, y - cz);
+        three.dummy.scale.set(0.85, height, 0.85);
+        three.dummy.updateMatrix();
+        three.mesh.setMatrixAt(idx, three.dummy.matrix);
+        const col = (state.quantum && v < 0.98) ? quantum.clone().lerp(cell, v) : cell;
+        three.mesh.setColorAt(idx, col);
+        idx++;
+      }
+    }
+    three.mesh.count = idx;
+    three.mesh.instanceMatrix.needsUpdate = true;
+    if (three.mesh.instanceColor) three.mesh.instanceColor.needsUpdate = true;
+    const sp = Math.sin(three.pitch), cp = Math.cos(three.pitch), sy = Math.sin(three.yaw), cy = Math.cos(three.yaw);
+    three.camera.position.set(three.dist * sp * sy, three.dist * cp, three.dist * sp * cy);
+    three.camera.lookAt(three.target);
+    three.renderer.render(three.scene, three.camera);
+    $("popLbl").textContent = pop;
+  }
+  function set3D(v) {
+    if (v && !build3D()) return;
+    three.on = v;
+    $("view3dBtn").setAttribute("aria-pressed", v ? "true" : "false");
+    wrap.classList.toggle("view3d", v);
+    if (v) { size3D(); paint3D(); } else { draw(); }
+  }
+  // 3D orbit
+  three.cv.addEventListener("pointerdown", (e) => {
+    three.drag = { x: e.clientX, y: e.clientY, yaw: three.yaw, pitch: three.pitch };
+    wrap.classList.add("dragging"); three.cv.setPointerCapture(e.pointerId);
+  });
+  three.cv.addEventListener("pointermove", (e) => {
+    if (!three.drag) return;
+    three.yaw = three.drag.yaw - (e.clientX - three.drag.x) * 0.01;
+    three.pitch = Math.max(0.05, Math.min(Math.PI / 2 - 0.05, three.drag.pitch - (e.clientY - three.drag.y) * 0.01));
+    paint3D();
+  });
+  three.cv.addEventListener("pointerup", () => { three.drag = null; wrap.classList.remove("dragging"); });
+  three.cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    three.dist = Math.max(10, Math.min(300, three.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+    paint3D();
+  }, { passive: false });
+  $("view3dBtn").onclick = () => set3D(!three.on);
+
+  // Extend the step loop with 3D repaint
+  const _origDraw = draw;
+  draw = function () { _origDraw(); if (three.on) paint3D(); };
+
   // Boot
-  addEventListener("resize", sizeCanvas);
+  addEventListener("resize", () => { sizeCanvas(); size3D(); if (three.on) paint3D(); });
   new ResizeObserver(sizeCanvas).observe(wrap);
   sizeCanvas();
   if (!readHash()) {
