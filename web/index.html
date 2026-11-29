@@ -315,6 +315,21 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
         <div class="row"><label for="spUp">Collapse ↑</label><input id="spUp" type="range" min="0.5" max="0.95" step="0.01" value="0.75"><span class="val" id="spUpVal">0.75</span></div>
         <div class="row"><label for="spDown">Collapse ↓</label><input id="spDown" type="range" min="0.05" max="0.5" step="0.01" value="0.25"><span class="val" id="spDownVal">0.25</span></div>
         <div class="row"><label for="noise">Noise</label><input id="noise" type="range" min="0" max="0.2" step="0.005" value="0.03"><span class="val" id="noiseVal">0.03</span></div>
+        <div class="row" style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+          <label for="rngMode">Randomness</label>
+          <select id="rngMode" style="flex:1;font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-family:var(--mono)">
+            <option value="pseudo">Pseudo (Math.random)</option>
+            <option value="csprng">CSPRNG (crypto)</option>
+            <option value="qrng-anu">QRNG · ANU (quantum vacuum)</option>
+            <option value="qrng-custom">QRNG · custom endpoint</option>
+          </select>
+        </div>
+        <div class="row" id="qrngStatusRow" hidden style="font-family:var(--mono);font-size:11px;color:var(--ink-soft)">
+          <span id="qrngStatus">idle</span>
+        </div>
+        <div class="row" id="qrngCustomRow" hidden>
+          <input id="qrngUrl" placeholder="https://your-qrng-endpoint/bytes" style="flex:1;font:inherit;font-size:11px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-family:var(--mono)">
+        </div>
       </div>
       <div class="panel">
         <h3>Patterns <span style="font-family:var(--mono);font-size:10px;color:var(--ink-faint);margin-left:auto;text-transform:none;letter-spacing:0">click, then drop</span></h3>
@@ -349,6 +364,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       <article class="app-card"><span class="tag">Cryptography</span><h4>Pseudo-random generators</h4><p>Elementary CA Rule 30 is one of the generators behind the random numbers in Mathematica. CA-based ciphers and hash constructions use the same unpredictable mixing.</p><span class="where">Used in — PRNGs, stream ciphers</span></article>
       <article class="app-card"><span class="tag">Games · PCG</span><h4>Cave &amp; terrain generation</h4><p>A 4-5 rule run three times turns random noise into believable cave systems. It's one of the most-used tricks in roguelike and sandbox procedural generation.</p><span class="where">Used in — Minecraft-era level gen</span></article>
       <article class="app-card"><span class="tag">Quantum</span><h4>Quantum simulation tests</h4><p>Quantum Game of Life variants (what Qonway hints at) are a sandbox for how superposition, entanglement, and noise change emergent behavior — relevant to how near-term quantum hardware is benchmarked.</p><span class="where">Used in — research, Qiskit demos</span></article>
+      <article class="app-card"><span class="tag">Infrastructure</span><h4>Backend-agnostic by design</h4><p>Qonway separates <em>rules</em> from <em>randomness</em> from <em>compute</em>. The randomness source is a pluggable `float()`; the compute surface is a `sample(circuit, shots)` stub that any provider (IBM, Braket, Azure, IonQ) can implement. Full registry at <code>/backends.json</code>.</p><span class="where">Reads — /backends.json · /llms.txt</span></article>
     </div>
     <div class="embed">
       <h3>Embed Qonway on your page</h3>
@@ -389,6 +405,79 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   "use strict";
   const $ = (id) => document.getElementById(id);
   const cv = $("cv"), wrap = $("wrap"), ctx = cv.getContext("2d", { alpha: false });
+
+  // Infrastructure-agnostic randomness source.
+  // Hot path stays synchronous (float()); QRNG keeps a byte buffer that refills in the background.
+  const RNG = {
+    mode: "pseudo",
+    url: "",
+    buf: null, bufLen: 0, bufIdx: 0,
+    fetching: false, lastError: null, lastAt: 0,
+    onStatus: null,
+    endpoints: {
+      "qrng-anu": "https://qrng.anu.edu.au/API/jsonI.php?length=1024&type=uint16",
+    },
+    set(mode, url) {
+      this.mode = mode; this.url = url || "";
+      this.buf = null; this.bufIdx = 0; this.lastError = null;
+      if (mode.startsWith("qrng")) this.refill();
+      this._status();
+    },
+    _status() {
+      if (!this.onStatus) return;
+      if (this.mode === "pseudo") this.onStatus({ label: "Math.random — fast, deterministic from seed", tone: "soft" });
+      else if (this.mode === "csprng") this.onStatus({ label: "crypto.getRandomValues — OS entropy", tone: "soft" });
+      else if (this.fetching) this.onStatus({ label: "fetching quantum bits…", tone: "wait" });
+      else if (this.lastError) this.onStatus({ label: `QRNG failed · ${this.lastError} · falling back to CSPRNG`, tone: "warn" });
+      else if (this.buf) this.onStatus({ label: `QRNG · ${this.bufLen - this.bufIdx}/${this.bufLen} bits in buffer`, tone: "good" });
+      else this.onStatus({ label: "QRNG · priming…", tone: "wait" });
+    },
+    async refill() {
+      if (this.fetching) return;
+      const url = this.mode === "qrng-anu" ? this.endpoints["qrng-anu"] : this.url;
+      if (!url) { this.lastError = "no endpoint"; this._status(); return; }
+      this.fetching = true; this._status();
+      try {
+        const r = await fetch(url, { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const ct = r.headers.get("content-type") || "";
+        let values;
+        if (ct.includes("json")) {
+          const j = await r.json();
+          values = j.data || j.values || j.result || j;
+          if (!Array.isArray(values)) throw new Error("no array in response");
+        } else {
+          const text = await r.text();
+          values = text.trim().split(/[\s,]+/).map(Number).filter(n => Number.isFinite(n));
+        }
+        // Normalize to Uint16Array in [0, 65535]; accept uint8 inputs and promote.
+        const max = values.reduce((m, v) => v > m ? v : m, 0);
+        const out = new Uint16Array(values.length);
+        if (max <= 255) { for (let i = 0; i < values.length; i++) out[i] = (values[i] << 8) | values[i]; }
+        else { for (let i = 0; i < values.length; i++) out[i] = values[i] & 0xffff; }
+        this.buf = out; this.bufLen = out.length; this.bufIdx = 0;
+        this.lastError = null; this.lastAt = Date.now();
+      } catch (e) {
+        this.lastError = (e && e.message) || "network";
+      } finally {
+        this.fetching = false; this._status();
+      }
+    },
+    float() {
+      if (this.mode === "pseudo") return Math.random();
+      if (this.mode === "csprng") {
+        const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967295;
+      }
+      // QRNG
+      if (this.buf && this.bufIdx < this.bufLen) {
+        const v = this.buf[this.bufIdx++] / 65535;
+        if (this.bufIdx > this.bufLen - 64 && !this.fetching) this.refill();
+        return v;
+      }
+      // Buffer empty: fall back to CSPRNG this call
+      const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967295;
+    },
+  };
 
   const state = {
     cols: 0, rows: 0, cell: 10,
@@ -501,7 +590,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   function randomize(p = 0.22) {
     snapshot("random");
     for (let i = 0; i < state.grid.length; i++) {
-      state.grid[i] = state.quantum ? Math.random() * 0.6 + (Math.random() < p ? 0.4 : 0) : (Math.random() < p ? 1 : 0);
+      state.grid[i] = state.quantum ? RNG.float() * 0.6 + (RNG.float() < p ? 0.4 : 0) : (RNG.float() < p ? 1 : 0);
     }
     state.gen = 0; state.history.length = 0; draw();
   }
@@ -535,7 +624,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
           const birth = Math.exp(-((s - 3) ** 2) / 0.6);
           const keep = Math.exp(-((s - 2.5) ** 2) / 0.8);
           let p = self * keep + (1 - self) * birth;
-          if (noise) p += (Math.random() - 0.5) * noise * 2;
+          if (noise) p += (RNG.float() - 0.5) * noise * 2;
           if (p > up) p = 1;
           else if (p < dn) p = 0;
           else if (p < 0) p = 0;
@@ -763,6 +852,34 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   for (const k of ["spUp", "spDown", "noise"]) {
     $(k).oninput = (e) => { state[k] = +e.target.value; $(k + "Val").textContent = e.target.value; };
   }
+
+  // Randomness source
+  RNG.onStatus = (s) => {
+    const row = $("qrngStatusRow"), lbl = $("qrngStatus");
+    row.hidden = !RNG.mode.startsWith("qrng") && RNG.mode !== "csprng";
+    if (row.hidden) return;
+    lbl.textContent = s.label;
+    lbl.style.color = s.tone === "warn" ? "var(--accent)" : s.tone === "good" ? "var(--good)" : s.tone === "wait" ? "var(--warn)" : "var(--ink-soft)";
+  };
+  $("rngMode").oninput = (e) => {
+    const v = e.target.value;
+    $("qrngCustomRow").hidden = v !== "qrng-custom";
+    try { localStorage.setItem("qonway.rng", v); } catch {}
+    if (v === "qrng-custom") {
+      RNG.set(v, $("qrngUrl").value.trim());
+    } else {
+      RNG.set(v);
+    }
+  };
+  $("qrngUrl").oninput = (e) => {
+    if ($("rngMode").value === "qrng-custom") { RNG.set("qrng-custom", e.target.value.trim()); try { localStorage.setItem("qonway.rngUrl", e.target.value.trim()); } catch {} }
+  };
+  try {
+    const savedMode = localStorage.getItem("qonway.rng");
+    const savedUrl = localStorage.getItem("qonway.rngUrl") || "";
+    if (savedUrl) $("qrngUrl").value = savedUrl;
+    if (savedMode) { $("rngMode").value = savedMode; $("rngMode").dispatchEvent(new Event("input")); }
+  } catch {}
 
   // Pattern thumbnails
   function thumbSVG(p) {
