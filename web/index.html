@@ -10,7 +10,11 @@
 <meta property="og:description" content="Draw cells, drop patterns, watch emergence. Classical Conway and a quantum-inspired probability field, in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Qonway">
+<meta property="og:image" content="og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="og-image.png">
 <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
 <meta name="ai:purpose" content="Interactive Conway's Game of Life with a quantum-inspired probability-field variant. Educational and exploratory.">
 <meta name="ai:capabilities" content="draw, erase, step, play, pause, randomize, drop named patterns, rotate pattern, undo, classical/quantum switch, wheel/pinch zoom, RLE import/export, share seed URL">
@@ -229,6 +233,14 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 .app-card p { margin: 0; color: var(--ink-soft); font-size: 13px; }
 .app-card .where { margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--ink-faint); border-top: 1px dashed var(--line); padding-top: 6px; }
 
+/* Embed snippet */
+.embed { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: grid; gap: 10px; }
+.embed h3 { font-family: var(--display); font-size: 16px; }
+.embed p { margin: 0; color: var(--ink-soft); max-width: 72ch; font-size: 13px; }
+.embed .snippet { position: relative; }
+.embed pre { margin: 0; padding: 12px 56px 12px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 11px; color: var(--ink); overflow-x: auto; }
+.embed .copyBtn { position: absolute; top: 6px; right: 6px; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
@@ -337,6 +349,14 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       <article class="app-card"><span class="tag">Cryptography</span><h4>Pseudo-random generators</h4><p>Elementary CA Rule 30 is one of the generators behind the random numbers in Mathematica. CA-based ciphers and hash constructions use the same unpredictable mixing.</p><span class="where">Used in — PRNGs, stream ciphers</span></article>
       <article class="app-card"><span class="tag">Games · PCG</span><h4>Cave &amp; terrain generation</h4><p>A 4-5 rule run three times turns random noise into believable cave systems. It's one of the most-used tricks in roguelike and sandbox procedural generation.</p><span class="where">Used in — Minecraft-era level gen</span></article>
       <article class="app-card"><span class="tag">Quantum</span><h4>Quantum simulation tests</h4><p>Quantum Game of Life variants (what Qonway hints at) are a sandbox for how superposition, entanglement, and noise change emergent behavior — relevant to how near-term quantum hardware is benchmarked.</p><span class="where">Used in — research, Qiskit demos</span></article>
+    </div>
+    <div class="embed">
+      <h3>Embed Qonway on your page</h3>
+      <p>Drop this anywhere — a blog post, a course page, a lab's landing. The iframe carries the current seed and mode in its URL hash, so you can link to a specific starting configuration.</p>
+      <div class="snippet">
+        <button class="pill copyBtn" id="embedCopy">Copy</button>
+        <pre id="embedSnippet">&lt;iframe src="https://dnzengou.github.io/qonwaygameoflife/" width="100%" height="520" style="border:1px solid #ddd;border-radius:10px" loading="lazy" title="Qonway — Quantum Game of Life"&gt;&lt;/iframe&gt;</pre>
+      </div>
     </div>
   </section>
 
@@ -818,6 +838,15 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       };
     }
   }
+  // Embed copy
+  $("embedCopy").onclick = () => {
+    const base = (location.origin && !location.origin.includes("artifact") ? location.origin + location.pathname : "https://dnzengou.github.io/qonwaygameoflife/");
+    const hash = toRLE() === "!" ? "" : "#seed=" + encodeURIComponent(toRLE());
+    const snippet = `<iframe src="${base}${hash}" width="100%" height="520" style="border:1px solid #ddd;border-radius:10px" loading="lazy" title="Qonway — Quantum Game of Life"></iframe>`;
+    $("embedSnippet").textContent = snippet;
+    navigator.clipboard?.writeText(snippet).then(() => toast("Embed copied"), () => toast("Select and copy"));
+  };
+
   $("shareBtn").onclick = () => { writeHash(); openModal("share"); };
   $("importBtn").onclick = () => openModal("import");
   $("modalCancel").onclick = () => modal.hidden = true;
