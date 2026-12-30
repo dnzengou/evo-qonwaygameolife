@@ -8,6 +8,11 @@
 <meta name="keywords" content="Conway, Game of Life, cellular automaton, quantum, qiskit, emergence, glider, Gosper gun, RLE">
 <meta property="og:title" content="Qonway — Quantum Game of Life">
 <meta property="og:description" content="Draw cells, drop patterns, watch emergence. Classical Conway and a quantum-inspired probability field, in your browser.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ff5a3c" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Qonway">
 <meta property="og:image" content="og-image.png">
@@ -76,7 +81,11 @@ body {
   font-family: var(--sans); font-size: 14px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overscroll-behavior: contain;
+  -webkit-tap-highlight-color: transparent;
 }
+canvas, .canvasWrap { -webkit-user-select: none; user-select: none; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; margin: 0; }
 kbd { font-family: var(--mono); font-size: 10px; background: var(--surface-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; color: var(--ink); }
 
@@ -118,7 +127,15 @@ kbd { font-family: var(--mono); font-size: 10px; background: var(--surface-2); b
 
 /* Stage layout */
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: stretch; }
-@media (max-width: 880px) { .stage { grid-template-columns: 1fr; } }
+@media (max-width: 880px) {
+  .stage { grid-template-columns: 1fr; gap: 0; }
+  .side { position: sticky; bottom: 0; background: var(--bg); padding-top: 8px; z-index: 5; }
+  .side.collapsed .panel { display: none; }
+  .drawer-handle { display: flex !important; }
+}
+.drawer-handle { display: none; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; margin-bottom: 8px; }
+.drawer-handle::before { content: ""; width: 36px; height: 4px; background: var(--line-strong); border-radius: 2px; }
+.drawer-handle.open::before { background: var(--accent); }
 
 /* Board card */
 .board {
@@ -132,7 +149,42 @@ kbd { font-family: var(--mono); font-size: 10px; background: var(--surface-2); b
 .board header { border-bottom: 1px solid var(--line); }
 .board footer { border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
 .canvasWrap { position: relative; background: var(--surface-2); min-height: 420px; }
-@media (max-width: 880px) { .canvasWrap { min-height: 360px; } }
+@media (max-width: 880px) {
+  .canvasWrap { min-height: min(72vh, 540px); }
+  .board header { padding: 6px 8px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+  .board header::-webkit-scrollbar { display: none; }
+  .board header .pill { padding: 8px 12px; font-size: 13px; min-height: 36px; flex-shrink: 0; scroll-snap-align: start; }
+  .board header .sep, .board header .spacer { display: none; }
+  .board footer { font-size: 11px; padding: 6px 10px; }
+  .board footer #spark { display: none; }
+  .app { padding-block: 10px calc(20px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
+  .topbar #themeLbl { display: none; }
+  .topbar { min-height: auto; gap: 8px; }
+  .brand h1 { font-size: 20px; }
+  .brand small { display: none; }
+  input[type="range"] { height: 36px; }
+  .companion { padding: 10px 12px; }
+  .companion .msg { font-size: 14px; }
+  .apps-intro { padding: 12px 14px; }
+  .apps-intro h2 { font-size: 17px; }
+  .app-card { padding: 12px; }
+  .foot { font-size: 10px; gap: 10px; }
+  .panel { padding: 10px; }
+  .panel .row { flex-wrap: wrap; }
+  .panel label { min-width: 0; flex: 1; }
+  .panel input[type="range"] { flex-basis: 100%; order: 3; }
+}
+@media (max-width: 520px) {
+  .board header .pill { font-size: 12px; padding: 7px 10px; }
+  .board header #undoBtn span:not(.visually-hidden), .board header #stepBtn span { display: none; }
+  .canvasWrap .ghost { font-size: 10px; padding: 2px 5px; }
+  .companion .msg { font-size: 13px; line-height: 1.4; }
+}
+/* Focus mode: just the board + play */
+body.focus .topbar, body.focus .companion, body.focus .apps, body.focus .foot, body.focus .side { display: none; }
+body.focus .app { padding-block: 4px; gap: 4px; max-width: 100%; }
+body.focus .canvasWrap { min-height: calc(100vh - 140px); }
+body.focus #focusBtn { background: var(--accent); color: #fff; border-color: var(--accent); }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .canvasWrap.placing canvas { cursor: copy; }
 .canvasWrap .ghost {
@@ -284,6 +336,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
         <span class="sep"></span>
         <button class="pill quantum" id="quantumBtn" aria-pressed="false" title="Quantum mode · Q">Quantum</button>
         <button class="pill" id="view3dBtn" aria-pressed="false" title="3D voxel view · 3">3D</button>
+        <button class="pill" id="focusBtn" aria-pressed="false" title="Focus mode · F — hide everything but the board" aria-label="Focus mode">⤢</button>
         <span class="spacer" style="flex:1"></span>
         <button class="pill" id="shareBtn" title="Share seed">Share</button>
         <button class="pill" id="importBtn" title="Import RLE">Import</button>
@@ -304,7 +357,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       </footer>
     </article>
 
-    <aside class="side">
+    <aside class="side collapsed" id="side">
+      <button class="drawer-handle" id="drawerBtn" aria-label="Toggle controls" aria-expanded="false"><span id="drawerLbl">Controls</span></button>
       <div class="panel">
         <h3>Tempo</h3>
         <div class="row"><label for="speed">Speed</label><input id="speed" type="range" min="1" max="60" value="12" aria-describedby="speedVal"><span class="val" id="speedVal">12/s</span></div>
@@ -330,10 +384,20 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
         <div class="row" id="qrngCustomRow" hidden>
           <input id="qrngUrl" placeholder="https://your-qrng-endpoint/bytes" style="flex:1;font:inherit;font-size:11px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-family:var(--mono)">
         </div>
+        <details style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+          <summary style="cursor:pointer;color:var(--ink-soft);font-size:12px;font-family:var(--mono)">how it works</summary>
+          <p style="margin:8px 0 0;color:var(--ink-soft);font-size:12px;line-height:1.55">Each cell holds p ∈ [0,1]. Next value mixes a survive bump around ⟨n⟩≈2.5 with a birth bump around ⟨n⟩≈3, noise is added, then values past Collapse ↑ snap to 1 and below Collapse ↓ snap to 0. In between, the cell stays in superposition — a continuous field, not a discrete rule.</p>
+        </details>
       </div>
       <div class="panel">
         <h3>Patterns <span style="font-family:var(--mono);font-size:10px;color:var(--ink-faint);margin-left:auto;text-transform:none;letter-spacing:0">click, then drop</span></h3>
+        <input id="patternSearch" type="search" placeholder="filter — glider, gun, …" style="width:100%;margin-bottom:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12px;font-family:var(--mono)">
         <div class="patterns" id="patterns"></div>
+        <div style="display:flex;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);align-items:center">
+          <button class="pill" id="saveSeedBtn" title="Save current board" style="flex:1">Save current</button>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--ink-faint)" id="savedCount">0 saved</span>
+        </div>
+        <div id="savedList" style="margin-top:8px;display:grid;gap:4px"></div>
       </div>
       <div class="panel">
         <h3>Keys</h3>
@@ -904,8 +968,14 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
       b.setAttribute("aria-pressed", "true");
       state.place = { src: key, ...parsed, rot: 0 };
       wrap.classList.add("placing");
-      $("ghost").firstChild && ($("ghost").innerHTML = `<b>${p.name}</b> · click to drop · <kbd>R</kbd> rotate · <kbd>Esc</kbd> cancel`);
+      $("ghost").firstChild && ($("ghost").innerHTML = `<b>${p.name}</b> · tap board to drop · <kbd>R</kbd> rotate · <kbd>Esc</kbd> cancel`);
       draw();
+      // On mobile, collapse the drawer so the board is visible for drop
+      if (matchMedia("(max-width: 880px)").matches) {
+        sideEl.classList.add("collapsed"); drawerBtn.classList.remove("open");
+        drawerBtn.setAttribute("aria-expanded", "false"); drawerLbl.textContent = "Controls";
+        wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     };
     pDiv.appendChild(b); patternBtns[key] = b;
   }
@@ -990,6 +1060,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
     }
     else if (e.key === "q" || e.key === "Q") setQuantum(!state.quantum);
     else if (e.key === "3") set3D(!three.on);
+    else if (e.key === "f" || e.key === "F") $("focusBtn").click();
     else if (e.key === "?") showCompanion(0);
     else if (e.key === "Escape") {
       if (state.place) { state.place = null; wrap.classList.remove("placing"); for (const b of Object.values(patternBtns)) b.setAttribute("aria-pressed", "false"); draw(); }
@@ -1122,9 +1193,88 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   }, { passive: false });
   $("view3dBtn").onclick = () => set3D(!three.on);
 
-  // Extend the step loop with 3D repaint
-  const _origDraw = draw;
-  draw = function () { _origDraw(); if (three.on) paint3D(); };
+  // 3D repaint is triggered inside draw() when three.on
+  const _drawBase = draw;
+  draw = function () { _drawBase(); if (three.on) paint3D(); };
+
+  // Mobile drawer
+  const sideEl = $("side"), drawerBtn = $("drawerBtn"), drawerLbl = $("drawerLbl");
+  drawerBtn.onclick = () => {
+    const open = sideEl.classList.toggle("collapsed") === false;
+    drawerBtn.classList.toggle("open", open);
+    drawerBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    drawerLbl.textContent = open ? "Hide controls" : "Controls";
+    if (open) sideEl.scrollIntoView({ behavior: "smooth", block: "end" });
+  };
+  const mq = matchMedia("(max-width: 880px)");
+  const applyMq = () => { if (!mq.matches) { sideEl.classList.remove("collapsed"); drawerBtn.setAttribute("aria-expanded", "true"); } else { sideEl.classList.add("collapsed"); drawerBtn.setAttribute("aria-expanded", "false"); drawerLbl.textContent = "Controls"; drawerBtn.classList.remove("open"); } };
+  mq.addEventListener?.("change", applyMq); applyMq();
+
+  // Pattern search
+  $("patternSearch").oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    for (const [key, b] of Object.entries(patternBtns)) {
+      const p = PATTERNS[key];
+      b.hidden = q && !(p.name.toLowerCase().includes(q) || (p.desc || "").toLowerCase().includes(q));
+    }
+  };
+
+  // Favorites: save and load seeds
+  const FAV_KEY = "qonway.favs";
+  function loadFavs() { try { return JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); } catch { return []; } }
+  function saveFavs(f) { try { localStorage.setItem(FAV_KEY, JSON.stringify(f.slice(0, 20))); } catch {} }
+  function renderFavs() {
+    const list = $("savedList"), favs = loadFavs();
+    list.innerHTML = "";
+    $("savedCount").textContent = `${favs.length} saved`;
+    favs.forEach((f, i) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:4px;align-items:center;font-family:var(--mono);font-size:11px;padding:4px 6px;border:1px solid var(--line);border-radius:6px";
+      row.innerHTML = `<span style="flex:1;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${f.name}">${f.name}</span>`;
+      const load = document.createElement("button"); load.textContent = "load"; load.className = "pill"; load.style.cssText = "padding:2px 8px;font-size:10px";
+      load.onclick = () => { snapshot("load fav"); state.grid.fill(0); try { const p = parseRLE(f.rle); const cx = state.cols >> 1, cy = state.rows >> 1; const ox = cx - (p.w >> 1), oy = cy - (p.h >> 1); for (const [x, y] of p.cells) setCell(ox + x, oy + y, 1); state.gen = 0; state.history.length = 0; draw(); writeHash(); toast(`Loaded ${f.name}`); } catch { toast("Bad seed"); } };
+      const del = document.createElement("button"); del.textContent = "×"; del.className = "pill"; del.style.cssText = "padding:2px 8px;font-size:12px;color:var(--ink-faint)"; del.setAttribute("aria-label", "Delete");
+      del.onclick = () => { const f2 = loadFavs(); f2.splice(i, 1); saveFavs(f2); renderFavs(); };
+      row.appendChild(load); row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+  $("saveSeedBtn").onclick = () => {
+    const rle = toRLE();
+    if (rle === "!") return toast("Board empty");
+    const auto = `seed ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
+    let name;
+    try { name = prompt("Name this seed", auto); } catch {}
+    name = (name == null ? auto : name).trim() || auto;
+    const favs = loadFavs(); favs.unshift({ name, rle, at: Date.now() });
+    saveFavs(favs); renderFavs(); toast(`Saved · ${name}`);
+  };
+  renderFavs();
+
+  // Focus mode: hide everything but the board
+  $("focusBtn").onclick = () => {
+    const on = document.body.classList.toggle("focus");
+    $("focusBtn").setAttribute("aria-pressed", on ? "true" : "false");
+    try { localStorage.setItem("qonway.focus", on ? "1" : ""); } catch {}
+    setTimeout(sizeCanvas, 0);
+  };
+  try { if (localStorage.getItem("qonway.focus")) $("focusBtn").click(); } catch {}
+
+  // Haptic + wake lock wrapped once around setPlay
+  const haptic = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+  let wake = null;
+  async function wakeFor(v) {
+    try {
+      if (v && !wake && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen");
+      else if (!v && wake) { const w = wake; wake = null; await w.release(); }
+    } catch { wake = null; }
+  }
+  const _setPlay = setPlay;
+  setPlay = (v) => { _setPlay(v); haptic(v ? 15 : 8); wakeFor(v); };
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (wake) { const w = wake; wake = null; w.release().catch(() => {}); } }
+    else if (state.running) wakeFor(true);
+  });
 
   // Boot
   addEventListener("resize", () => { sizeCanvas(); size3D(); if (three.on) paint3D(); });

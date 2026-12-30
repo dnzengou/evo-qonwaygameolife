@@ -1,0 +1,16 @@
+{
+  "name": "Qonway — Quantum Game of Life",
+  "short_name": "Qonway",
+  "description": "Conway's Game of Life with a quantum-inspired probability field.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0e12",
+  "theme_color": "#ff5a3c",
+  "categories": ["education", "games", "science", "utilities"],
+  "icons": [
+    { "src": "og-image.png", "sizes": "1200x630", "type": "image/png", "purpose": "any" }
+  ],
+  "lang": "en"
+}
